@@ -13,6 +13,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define SCREEN_HEIGHT 272
 #define BUF_WIDTH 512
 
+// Выделяем память под списки и буферы
 static unsigned int __attribute__((aligned(16))) list[262144];
 static unsigned int __attribute__((aligned(16))) framebuffer[BUF_WIDTH * SCREEN_HEIGHT];
 static unsigned int __attribute__((aligned(16))) zbuffer[BUF_WIDTH * SCREEN_HEIGHT];
@@ -37,6 +38,7 @@ void createTexture() {
     }
 }
 
+// Рисуем квад с текстурой
 void drawTexturedRect3D(float x, float y, float z, float w, float h, unsigned int color) {
     Vertex *v = (Vertex*)sceGuGetMemory(6 * sizeof(Vertex));
     float u1 = 0.0f, v1 = 0.0f;
@@ -53,13 +55,14 @@ void drawTexturedRect3D(float x, float y, float z, float w, float h, unsigned in
 }
 
 int main() {
+    // Инициализация GU
     sceGuInit();
     sceGuStart(GU_DIRECT, list);
     
-    // Передаем 0, чтобы PSP сам выделил память под буферы (фикс черного экрана)
-    sceGuDrawBuffer(GU_PSM_8888, (void*)0, BUF_WIDTH);
-    sceGuDispBuffer(SCREEN_WIDTH, SCREEN_HEIGHT, (void*)0, BUF_WIDTH);
-    sceGuDepthBuffer((void*)0, BUF_WIDTH);
+    // Указываем реальные буферы, а не NULL
+    sceGuDrawBuffer(GU_PSM_8888, framebuffer, BUF_WIDTH);
+    sceGuDispBuffer(SCREEN_WIDTH, SCREEN_HEIGHT, framebuffer, BUF_WIDTH);
+    sceGuDepthBuffer(zbuffer, BUF_WIDTH);
     
     sceGuOffset(2048 - (SCREEN_WIDTH / 2), 2048 - (SCREEN_HEIGHT / 2));
     sceGuViewport(2048, 2048, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -78,14 +81,17 @@ int main() {
     sceGuDisplay(GU_TRUE);
 
     createTexture();
+    
+    // Загружаем текстуру один раз
     sceGuStart(GU_DIRECT, list);
     sceGuTexMode(GU_PSM_8888, 0, 0, 0);
     sceGuTexImage(0, TEX_SIZE, TEX_SIZE, TEX_SIZE, texture);
-    sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA); // Используем MODULATE, чтобы цвет вершины работал
     sceGuTexFilter(GU_NEAREST, GU_NEAREST);
     sceGuFinish();
     sceGuSync(0, 0);
 
+    // Инициализация контроллера
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
     SceCtrlData pad;
@@ -142,21 +148,25 @@ int main() {
 
         sceGumMatrixMode(GU_MODEL);
 
+        // Пол
         ScePspFVector3 posFloor = {-10, 0, 0};
         sceGumLoadIdentity();
         sceGumTranslate(&posFloor);
         drawTexturedRect3D(0, 0, 0, 20, 20, 0xFFFFFFFF);
 
+        // Левая стена
         ScePspFVector3 posLeftWall = {-3, 0, 0};
         sceGumLoadIdentity();
         sceGumTranslate(&posLeftWall);
         drawTexturedRect3D(0, 0, 0, 20, 3, 0xFFFFFFFF);
 
+        // Правая стена
         ScePspFVector3 posRightWall = {3, 0, 0};
         sceGumLoadIdentity();
         sceGumTranslate(&posRightWall);
         drawTexturedRect3D(0, 0, 0, 20, 3, 0xFFFFFFFF);
 
+        // Мишень
         ScePspFVector3 posTarget = {0, 1.0f, 8.0f};
         sceGumLoadIdentity();
         sceGumTranslate(&posTarget);
