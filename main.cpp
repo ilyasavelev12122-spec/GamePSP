@@ -23,7 +23,7 @@ void drawRect(int x, int y, int w, int h, unsigned int color) {
     }
 }
 
-// Отрисовка линии (алгоритм Брезенхэма для стен)
+// Линии для стен (Брезенхэм)
 void drawLine(int x0, int y0, int x1, int y1, unsigned int color) {
     int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
     int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1; 
@@ -43,17 +43,17 @@ int main() {
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 
-    int gameState = 0; // 0 - Диалог/Полет, 1 - Затемнение, 2 - Ангар
+    int gameState = 0; 
     int dialogLine = 0;
     int animTimer = 0;
     int fadeAlpha = 0;
+    int blinkCounter = 0;
     
-    // 3D Переменные
-    float px = 0.0f, pz = 0.0f; // Позиция игрока
-    float angle = 0.0f;         // Угол поворота
+    // 3D Игрок
+    float px = 0.0f, pz = -5.0f; 
+    float angle = 0.0f;         
 
     SceCtrlData pad;
-    int blinkCounter = 0;
 
     while (1) {
         sceCtrlPeekBufferPositive(&pad, 1);
@@ -64,33 +64,10 @@ int main() {
         if (gameState == 0) {
             animTimer++;
             
-            // --- ФОН: МОРЕ И ОСТРОВ (ЭФФЕКТ ПОЛЕТА) ---
-            // Небо
-            for (int y = 0; y < 150; y++) {
-                unsigned int skyColor = 0xFF000000 | ((y * 2) << 16) | ((y * 3) << 8) | 255; 
-                drawRect(0, y, SCREEN_WIDTH, 1, skyColor);
-            }
+            // --- СТАТИЧНОЕ МОРЕ ---
+            drawRect(0, 0, SCREEN_WIDTH, 150, 0xFF0077CC); // Небо
+            drawRect(0, 150, SCREEN_WIDTH, 122, 0xFF004488); // Море
             
-            // Море (двигается)
-            drawRect(0, 150, SCREEN_WIDTH, 122, 0xFF0055AA);
-            int waveOffset = (animTimer / 2) % 40;
-            for (int i = 0; i < SCREEN_WIDTH; i += 40) {
-                drawRect(i - waveOffset, 180, 20, 2, 0xFF0077CC);
-                drawRect(i - waveOffset + 20, 220, 15, 2, 0xFF0077CC);
-            }
-
-            // Остров (двигается влево, создавая ощущение полета)
-            int islandX = 150 - (animTimer / 3);
-            if (islandX > -200) {
-                for(int i = 0; i < 100; i++) drawRect(islandX - i, 200 + i/2, 200 + i*2, 1, 0xFF00AACC);
-                // Пальма
-                drawRect(islandX + 30, 150, 6, 50, 0xFF221100);
-                for(int i = 0; i < 40; i++) { 
-                    drawRect(islandX + 33 - i/2, 150 - i/2, 4, 4, 0xFF006600); 
-                    drawRect(islandX + 33 + i/2, 150 - i/2, 4, 4, 0xFF006600); 
-                }
-            }
-
             // Пейджер
             drawRect(40, 160, 400, 100, 0xFF333333); 
             drawRect(45, 165, 390, 90, 0xFF222222);  
@@ -98,9 +75,9 @@ int main() {
             for (int i = 55; i < 425; i += 10) drawRect(i, 175, 1, 70, 0xFF152515);
             for (int i = 175; i < 245; i += 10) drawRect(55, i, 370, 1, 0xFF152515);
 
-            // Текст
+            // Текст (имитация полосками, чтобы точно был виден)
             if (dialogLine == 0) {
-                drawRect(65, 185, 80, 8, 0xFF00FF00); // Заглушка вместо текста
+                drawRect(65, 185, 80, 8, 0xFF00FF00); 
                 drawRect(65, 200, 250, 8, 0xFF33FF33);
             } else if (dialogLine == 1) {
                 drawRect(65, 185, 80, 8, 0xFF00FF00);
@@ -114,40 +91,26 @@ int main() {
             blinkCounter++;
             if ((blinkCounter / 30) % 2 == 0) drawRect(380, 230, 6, 6, 0xFF00FF00);
 
-            // Условие перехода (по X)
             if ((pad.Buttons & PSP_CTRL_CROSS) && animTimer > 60) {
                 dialogLine++;
                 animTimer = 0;
                 sceKernelDelayThread(200000); 
-                if (dialogLine > 2) gameState = 1; // Переход к затемнению
+                if (dialogLine > 2) gameState = 1; 
             }
         } 
         else if (gameState == 1) {
-            // --- ЗАТЕМНЕНИЕ ---
             fadeAlpha += 5;
             if (fadeAlpha > 255) fadeAlpha = 255;
-            
-            // Рисуем черный квадрат с прозрачностью (альфа)
-            unsigned int fadeColor = ((fadeAlpha & 0xFF) << 24) | 0x000000;
-            // Заливаем весь экран (упрощенно, без блендинга, просто уменьшаем яркость)
-            int darkness = fadeAlpha;
-            if (darkness > 255) darkness = 255;
-            
-            // Имитация затемнения через темный прямоугольник
-            for (int y = 0; y < SCREEN_HEIGHT; y++) {
-                for (int x = 0; x < SCREEN_WIDTH; x++) {
-                    framebuffer[y * BUF_WIDTH + x] = 0xFF000000 | (darkness << 16) | (darkness << 8) | darkness;
-                }
+            for (int i = 0; i < BUF_WIDTH * SCREEN_HEIGHT; i++) {
+                framebuffer[i] = 0xFF000000 | (fadeAlpha << 16) | (fadeAlpha << 8) | fadeAlpha;
             }
-
             if (fadeAlpha >= 255) {
-                gameState = 2; // Переход в 3D
-                px = 0; pz = 0; angle = 0;
+                gameState = 2; 
             }
-            sceKernelDelayThread(20000); // Чуть замедляем затемнение
+            sceKernelDelayThread(20000); 
         }
         else if (gameState == 2) {
-            // --- 3D АНГАР (Прямая проекция) ---
+            // --- 3D КОРИДОР ---
             
             // Управление
             if (pad.Buttons & PSP_CTRL_UP || pad.Ly < 100) {
@@ -161,55 +124,59 @@ int main() {
             if (pad.Buttons & PSP_CTRL_LEFT) angle -= 0.05f;
             if (pad.Buttons & PSP_CTRL_RIGHT) angle += 0.05f;
 
-            // Не выходим за пределы комнаты (10х10)
-            if (px < -4) px = -4; if (px > 4) px = 4;
-            if (pz < -4) pz = -4; if (pz > 4) pz = 4;
+            // Границы коридора (длиннее и уже)
+            if (px < -2) px = -2; if (px > 2) px = 2;
+            if (pz < -10) pz = -10; if (pz > 10) pz = 10;
 
-            // Рисуем пол (заливка)
-            drawRect(0, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT/2, 0xFF333333);
-            // Рисуем потолок
-            drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT/2, 0xFF111111);
+            // Пол и потолок (заливка)
+            drawRect(0, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT/2, 0xFF444444);
+            drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT/2, 0xFF222222);
 
-            // Простая проекция стен (4 стены куба)
             float fov = 200.0f;
             float cx = SCREEN_WIDTH / 2.0f;
             float cy = SCREEN_HEIGHT / 2.0f;
 
-            // Координаты 4 углов комнаты в 3D
-            float corners[4][2] = {{-5, -5}, {5, -5}, {5, 5}, {-5, 5}};
-            
-            for (int i = 0; i < 4; i++) {
-                // Берем текущий и следующий угол
-                float x1 = corners[i][0], z1 = corners[i][1];
-                float x2 = corners[(i+1)%4][0], z2 = corners[(i+1)%4][1];
-
-                // Переводим в локальные координаты игрока
-                float dx1 = x1 - px, dz1 = z1 - pz;
-                float dx2 = x2 - px, dz2 = z2 - pz;
-
-                // Поворот камеры
-                float rx1 = dx1 * cosf(-angle) - dz1 * sinf(-angle);
-                float rz1 = dx1 * sinf(-angle) + dz1 * cosf(-angle);
-                float rx2 = dx2 * cosf(-angle) - dz2 * sinf(-angle);
-                float rz2 = dx2 * sinf(-angle) + dz2 * cosf(-angle);
-
-                // Проекция на экран (если стена перед нами)
+            // Рисуем стены (2 линии для каждой стены, создавая коридор)
+            for (int i = -10; i <= 10; i += 5) {
+                // Левая стена
+                float x1 = -2, z1 = i; float x2 = -2, z2 = i+5;
+                float dx1 = x1 - px, dz1 = z1 - pz; float dx2 = x2 - px, dz2 = z2 - pz;
+                float rx1 = dx1 * cosf(-angle) - dz1 * sinf(-angle); float rz1 = dx1 * sinf(-angle) + dz1 * cosf(-angle);
+                float rx2 = dx2 * cosf(-angle) - dz2 * sinf(-angle); float rz2 = dx2 * sinf(-angle) + dz2 * cosf(-angle);
                 if (rz1 > 0.1f && rz2 > 0.1f) {
-                    int sx1 = cx + (rx1 / rz1) * fov;
-                    int sy1_top = cy - (fov / rz1); // Верхняя точка
-                    int sy1_bot = cy + (fov / rz1); // Нижняя точка
-
-                    int sx2 = cx + (rx2 / rz2) * fov;
-                    int sy2_top = cy - (fov / rz2);
-                    int sy2_bot = cy + (fov / rz2);
-
-                    // Рисуем стену (линии от пола до потолка)
-                    drawLine(sx1, sy1_top, sx2, sy2_top, 0xFFFF0000); // Верхний край
-                    drawLine(sx1, sy1_bot, sx2, sy2_bot, 0xFFFF0000); // Нижний край
-                    drawLine(sx1, sy1_top, sx1, sy1_bot, 0xFFFF0000); // Левая стойка
-                    drawLine(sx2, sy2_top, sx2, sy2_bot, 0xFFFF0000); // Правая стойка
+                    int sx1 = cx + (rx1 / rz1) * fov; int sy1_t = cy - (fov / rz1); int sy1_b = cy + (fov / rz1);
+                    int sx2 = cx + (rx2 / rz2) * fov; int sy2_t = cy - (fov / rz2); int sy2_b = cy + (fov / rz2);
+                    // Текстура: вертикальные стойки и горизонтальные балки
+                    drawLine(sx1, sy1_t, sx2, sy2_t, 0xFFFFFFFF); // Верхний край (балка)
+                    drawLine(sx1, sy1_b, sx2, sy2_b, 0xFFFFFFFF); // Нижний край (плинтус)
+                    drawLine(sx1, sy1_t, sx1, sy1_b, 0xFF00FFFF); // Вертикальная стойка (металл)
+                    // Добавим горизонтальную балку посередине
+                    drawLine(sx1, (sy1_t+sy1_b)/2, sx2, (sy2_t+sy2_b)/2, 0xFF888888);
+                }
+                
+                // Правая стена
+                x1 = 2; z1 = i; x2 = 2; z2 = i+5;
+                dx1 = x1 - px; dz1 = z1 - pz; dx2 = x2 - px; dz2 = z2 - pz;
+                rx1 = dx1 * cosf(-angle) - dz1 * sinf(-angle); rz1 = dx1 * sinf(-angle) + dz1 * cosf(-angle);
+                rx2 = dx2 * cosf(-angle) - dz2 * sinf(-angle); rz2 = dx2 * sinf(-angle) + dz2 * cosf(-angle);
+                if (rz1 > 0.1f && rz2 > 0.1f) {
+                    int sx1 = cx + (rx1 / rz1) * fov; int sy1_t = cy - (fov / rz1); int sy1_b = cy + (fov / rz1);
+                    int sx2 = cx + (rx2 / rz2) * fov; int sy2_t = cy - (fov / rz2); int sy2_b = cy + (fov / rz2);
+                    drawLine(sx1, sy1_t, sx2, sy2_t, 0xFFFFFFFF); 
+                    drawLine(sx1, sy1_b, sx2, sy2_b, 0xFFFFFFFF); 
+                    drawLine(sx1, sy1_t, sx1, sy1_b, 0xFF00FFFF); 
+                    drawLine(sx1, (sy1_t+sy1_b)/2, sx2, (sy2_t+sy2_b)/2, 0xFF888888);
                 }
             }
+
+            // Ограждение по центру
+            drawRect(SCREEN_WIDTH/2 - 100, SCREEN_HEIGHT - 60, 200, 10, 0xFFFFFFFF);
+            for(int i=0; i<5; i++) drawRect(SCREEN_WIDTH/2 - 100 + i*45, SCREEN_HEIGHT - 80, 6, 20, 0xFFAAAAAA);
+
+            // Винтовка (справа внизу)
+            drawRect(SCREEN_WIDTH - 180, SCREEN_HEIGHT - 80, 150, 15, 0xFF444444); // Ствол
+            drawRect(SCREEN_WIDTH - 160, SCREEN_HEIGHT - 65, 20, 40, 0xFF333333); // Приклад
+            drawRect(SCREEN_WIDTH - 100, SCREEN_HEIGHT - 85, 40, 10, 0xFF222222); // Оптика
 
             // Прицел
             drawRect(SCREEN_WIDTH/2 - 2, SCREEN_HEIGHT/2 - 20, 4, 40, 0xFF00FF00);
