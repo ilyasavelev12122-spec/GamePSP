@@ -7,7 +7,7 @@ ASFLAGS = $(CFLAGS)
 
 LIBDIR =
 # Оставляем только дисплей и контроллер
-LIBS = -lpspdisplay -lpspctrl -lpspsdk -lc -lpspuser -lpspkernel
+LIBS = -lpspgu -lpspgum -lpspctrl -lpspdisplay -lpspsdk -lc -lpspuser -lpspkernel
 LDFLAGS =
 
 EXTRA_TARGETS = EBOOT.PBP
