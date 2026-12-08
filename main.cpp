@@ -55,9 +55,12 @@ void drawTexturedRect3D(float x, float y, float z, float w, float h, unsigned in
 int main() {
     sceGuInit();
     sceGuStart(GU_DIRECT, list);
-    sceGuDrawBuffer(GU_PSM_8888, (void*)framebuffer, BUF_WIDTH);
-    sceGuDispBuffer(SCREEN_WIDTH, SCREEN_HEIGHT, (void*)framebuffer, BUF_WIDTH);
-    sceGuDepthBuffer((void*)zbuffer, BUF_WIDTH);
+    
+    // Передаем 0, чтобы PSP сам выделил память под буферы (фикс черного экрана)
+    sceGuDrawBuffer(GU_PSM_8888, (void*)0, BUF_WIDTH);
+    sceGuDispBuffer(SCREEN_WIDTH, SCREEN_HEIGHT, (void*)0, BUF_WIDTH);
+    sceGuDepthBuffer((void*)0, BUF_WIDTH);
+    
     sceGuOffset(2048 - (SCREEN_WIDTH / 2), 2048 - (SCREEN_HEIGHT / 2));
     sceGuViewport(2048, 2048, SCREEN_WIDTH, SCREEN_HEIGHT);
     sceGuDepthRange(65535, 0);
@@ -68,6 +71,7 @@ int main() {
     sceGuEnable(GU_TEXTURE_2D);
     sceGuEnable(GU_BLEND);
     sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+    
     sceGuFinish();
     sceGuSync(0, 0);
     sceDisplayWaitVblankStart();
@@ -88,15 +92,12 @@ int main() {
 
     float px = 0.0f, pz = -5.0f; 
     float angle = 0.0f;         
-    int score = 0;
-    int ammo = 5;
     int zoomPhase = 0; 
     float zoomProgress = 0.0f;
 
     while (1) {
         sceCtrlPeekBufferPositive(&pad, 1);
 
-        // Исправили C++ warning'и с if
         if (zoomPhase == 0) {
             if (pad.Ly < 100) { px += sinf(angle) * 0.05f; pz += cosf(angle) * 0.05f; }
             if (pad.Ly > 150) { px -= sinf(angle) * 0.05f; pz -= cosf(angle) * 0.05f; }
@@ -141,7 +142,6 @@ int main() {
 
         sceGumMatrixMode(GU_MODEL);
 
-        // ФИКС ОШИБКИ C++: Создаем переменные для позиций
         ScePspFVector3 posFloor = {-10, 0, 0};
         sceGumLoadIdentity();
         sceGumTranslate(&posFloor);
