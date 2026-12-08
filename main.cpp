@@ -56,21 +56,6 @@ void drawText(int x, int y, const char* text, unsigned int color) {
     }
 }
 
-void drawLine(int x0, int y0, int x1, int y1, unsigned int color) {
-    int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-    int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1; 
-    int err = dx + dy, e2;
-    while (1) {
-        if (x0 >= 0 && x0 < SCREEN_WIDTH && y0 >= 0 && y0 < SCREEN_HEIGHT) {
-            framebuffer[y0 * BUF_WIDTH + x0] = color;
-        }
-        if (x0 == x1 && y0 == y1) break;
-        e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-}
-
 int main() {
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
@@ -81,19 +66,24 @@ int main() {
     int fadeAlpha = 0;
     int blinkCounter = 0;
     
-    // Игрок
-    float px = 0.0f, pz = -8.0f; 
+    // Игрок (позиция в мире)
+    float px = 0.0f, pz = -5.0f; 
     float angle = 0.0f;         
-    int score = 0;
     int ammo = 5;
-    bool hasRifle = false;
-    bool isAiming = false;
+    int score = 0;
+    
+    // Состояние снайперской позиции
+    bool isSniping = false;
+    float aimX = 0.0f; // Смещение прицела по X
+    float aimY = 0.0f; // Смещение прицела по Y
 
-    // Винтовка на ящиках
-    float rifleX = 0.0f;
-    float rifleZ = 5.0f;
+    // Мишени (координаты в мире)
+    float targetX[3] = {-1.5f, 0.0f, 1.5f};
+    float targetZ[3] = {8.0f, 10.0f, 12.0f};
+    bool targetHit[3] = {false, false, false};
 
     SceCtrlData pad;
+    int shootFlash = 0;
 
     while (1) {
         sceCtrlPeekBufferPositive(&pad, 1);
@@ -101,29 +91,23 @@ int main() {
         for (int i = 0; i < BUF_WIDTH * SCREEN_HEIGHT; i++) framebuffer[i] = 0xFF000000; 
 
         if (gameState == 0) {
-            // --- ДИАЛОГ (как в прошлом коде) ---
+            // Диалог (оставил как было)
             animTimer++;
             drawRect(0, 0, SCREEN_WIDTH, 150, 0xFF0055AA); 
             drawRect(0, 150, SCREEN_WIDTH, 122, 0xFF0077CC); 
             for(int y=0; y<60; y++) for(int x=0; x<60; x++) if((x-30)*(x-30)+(y-30)*(y-30) < 900 && y + 90 < 150) drawRect(380+x, 90+y, 1, 1, 0xFF00FFFF);
-            
             drawRect(40, 160, 400, 100, 0xFF333333); 
             drawRect(45, 165, 390, 90, 0xFF222222);  
             drawRect(55, 175, 370, 70, 0xFF0F1A0F);  
             for (int i = 55; i < 425; i += 10) drawRect(i, 175, 1, 70, 0xFF152515);
             for (int i = 175; i < 245; i += 10) drawRect(55, i, 370, 1, 0xFF152515);
-
             if (dialogLine == 0) { drawText(65, 185, "CAPTAIN COER", 0xFF00FF00); drawText(65, 200, "WELCOME TO TOKYO-2.", 0xFF33FF33); }
-            else if (dialogLine == 1) { drawText(65, 185, "CAPTAIN COER", 0xFF00FF00); drawText(65, 200, "GRAB THE RIFLE.", 0xFF33FF33); }
+            else if (dialogLine == 1) { drawText(65, 185, "CAPTAIN COER", 0xFF00FF00); drawText(65, 200, "USE THE RIFLE ON THE CRATE.", 0xFF33FF33); }
             else { drawText(65, 185, "PRIVATE CHASE", 0xFF00FF00); drawText(65, 200, "READY TO PROCEED!", 0xFF33FF33); }
-
             blinkCounter++;
             if ((blinkCounter / 30) % 2 == 0) drawRect(380, 230, 6, 6, 0xFF00FF00);
-
             if ((pad.Buttons & PSP_CTRL_CROSS) && animTimer > 60) {
-                dialogLine++;
-                animTimer = 0;
-                sceKernelDelayThread(200000); 
+                dialogLine++; animTimer = 0; sceKernelDelayThread(200000); 
                 if (dialogLine > 2) gameState = 1; 
             }
         } 
@@ -135,34 +119,28 @@ int main() {
             sceKernelDelayThread(20000); 
         }
         else if (gameState == 2) {
-            // --- 3D АНГАР ---
-            // Управление (ходьба, если винтовка не в руках)
-            if (!hasRifle) {
+            if (shootFlash > 0) shootFlash--;
+
+            // --- 3D МИР ---
+            // Если мы у винтовки — камера привязана к позиции (0, 0), иначе свободная ходьба
+            if (!isSniping) {
                 if (pad.Ly < 100) { px += sinf(angle) * 0.05f; pz += cosf(angle) * 0.05f; }
                 if (pad.Ly > 150) { px -= sinf(angle) * 0.05f; pz -= cosf(angle) * 0.05f; }
                 if (pad.Buttons & PSP_CTRL_LEFT) angle -= 0.03f; 
                 if (pad.Buttons & PSP_CTRL_RIGHT) angle += 0.03f; 
-
-                // Проверка на подбор винтовки (если рядом)
-                float distToRifle = sqrtf((px - rifleX)*(px - rifleX) + (pz - rifleZ)*(pz - rifleZ));
-                if (distToRifle < 1.5f) {
-                    drawText(SCREEN_WIDTH/2 - 40, SCREEN_HEIGHT - 30, "PRESS SQUARE TO TAKE RIFLE", 0xFFFFFF00);
-                    if (pad.Buttons & PSP_CTRL_SQUARE) {
-                        hasRifle = true;
-                        isAiming = true;
-                    }
-                }
+                if (px < -3) px = -3; if (px > 3) px = 3;
+                if (pz < -8) pz = -8; if (pz > 2) pz = 2;
             } else {
-                // Если винтовка в руках, двигаться нельзя, но можно крутить прицел
-                if (pad.Lx < 100) angle -= 0.02f;
-                if (pad.Lx > 150) angle += 0.02f;
+                // Режим прицела: стик двигает сетку по экрану
+                if (pad.Lx < 100) aimX -= 1.0f;
+                if (pad.Lx > 150) aimX += 1.0f;
+                if (pad.Ly < 100) aimY -= 1.0f;
+                if (pad.Ly > 150) aimY += 1.0f;
+                if (aimX < -150) aimX = -150; if (aimX > 150) aimX = 150;
+                if (aimY < -80) aimY = -80; if (aimY > 80) aimY = 80;
             }
 
-            // Ограничения по комнате
-            if (px < -4) px = -4; if (px > 4) px = 4; // Шире
-            if (pz < -10) pz = -10; if (pz > 10) pz = 10;
-
-            // Пол и потолок
+            // Фон (пол и потолок)
             drawRect(0, SCREEN_HEIGHT/2, SCREEN_WIDTH, SCREEN_HEIGHT/2, 0xFF444444);
             drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT/2, 0xFF222222);
 
@@ -170,79 +148,113 @@ int main() {
             float cx = SCREEN_WIDTH / 2.0f;
             float cy = SCREEN_HEIGHT / 2.0f;
 
-            // Стены (шире)
-            for (int i = -10; i <= 10; i += 2) {
-                // Левая стена
-                float x1 = -4, z1 = i; float x2 = -4, z2 = i+2;
-                float dx1 = x1 - px, dz1 = z1 - pz; float dx2 = x2 - px, dz2 = z2 - pz;
-                float rx1 = dx1 * cosf(-angle) - dz1 * sinf(-angle); float rz1 = dx1 * sinf(-angle) + dz1 * cosf(-angle);
-                float rx2 = dx2 * cosf(-angle) - dz2 * sinf(-angle); float rz2 = dx2 * sinf(-angle) + dz2 * cosf(-angle);
-                if (rz1 > 0.1f && rz2 > 0.1f) {
-                    int sx1 = cx + (rx1 / rz1) * fov; int sy1_t = cy - (fov / rz1); int sy1_b = cy + (fov / rz1);
-                    int sx2 = cx + (rx2 / rz2) * fov; int sy2_t = cy - (fov / rz2); int sy2_b = cy + (fov / rz2);
-                    drawLine(sx1, sy1_t, sx1, sy1_b, 0xFF666666);
-                    drawLine(sx1, sy1_t, sx2, sy2_t, 0xFF999999);
-                    drawLine(sx1, sy1_b, sx2, sy2_b, 0xFF999999);
-                }
-                // Правая стена
-                x1 = 4; z1 = i; x2 = 4; z2 = i+2;
-                dx1 = x1 - px; dz1 = z1 - pz; dx2 = x2 - px; dz2 = z2 - pz;
-                rx1 = dx1 * cosf(-angle) - dz1 * sinf(-angle); rz1 = dx1 * sinf(-angle) + dz1 * cosf(-angle);
-                rx2 = dx2 * cosf(-angle) - dz2 * sinf(-angle); rz2 = dx2 * sinf(-angle) + dz2 * cosf(-angle);
-                if (rz1 > 0.1f && rz2 > 0.1f) {
-                    int sx1 = cx + (rx1 / rz1) * fov; int sy1_t = cy - (fov / rz1); int sy1_b = cy + (fov / rz1);
-                    int sx2 = cx + (rx2 / rz2) * fov; int sy2_t = cy - (fov / rz2); int sy2_b = cy + (fov / rz2);
-                    drawLine(sx1, sy1_t, sx1, sy1_b, 0xFF666666);
-                    drawLine(sx1, sy1_t, sx2, sy2_t, 0xFF999999);
-                    drawLine(sx1, sy1_b, sx2, sy2_b, 0xFF999999);
+            // Рисуем стены и мишени (упрощенно)
+            // Стены (просто линии)
+            for (int z = -8; z <= 15; z += 4) {
+                float x1 = -4, x2 = 4;
+                float rz1 = z - pz; if (rz1 < 0.1f) rz1 = 0.1f;
+                int sx1 = cx + ((x1-px) / rz1) * fov; 
+                int sy1_t = cy - (fov / rz1); int sy1_b = cy + (fov / rz1);
+                drawRect(sx1, sy1_t, 2, sy1_b - sy1_t, 0xFF555555);
+            }
+
+            // Мишени
+            for (int i = 0; i < 3; i++) {
+                if (targetHit[i]) continue;
+                float tdx = targetX[i] - px;
+                float tdz = targetZ[i] - pz;
+                float trx = tdx * cosf(-angle) - tdz * sinf(-angle); 
+                float trz = tdx * sinf(-angle) + tdz * cosf(-angle);
+                
+                if (trz > 0.1f) {
+                    int tsx = cx + (trx / trz) * fov;
+                    int tsy = cy - (10.0f / trz);
+                    int tsize = (int)(20.0f / trz); 
+                    if (tsize < 2) tsize = 2;
+                    drawRect(tsx - tsize/2, tsy - tsize/2, tsize, tsize, 0xFFFF0000);
                 }
             }
 
-            // Ограждение (из ящиков)
-            drawRect(SCREEN_WIDTH/2 - 150, SCREEN_HEIGHT - 60, 300, 15, 0xFF555555); // Стол
-            for (int i = 0; i < 6; i++) {
-                drawRect(SCREEN_WIDTH/2 - 140 + i*50, SCREEN_HEIGHT - 45, 40, 45, 0xFF665544); // Ящики
-            }
-
-            // Если винтовка еще не подобрана, рисуем её на столе
-            if (!hasRifle) {
-                float rdx = rifleX - px, rdz = rifleZ - pz;
-                float rrx = rdx * cosf(-angle) - rdz * sinf(-angle); float rrz = rdx * sinf(-angle) + rdz * cosf(-angle);
-                if (rrz > 0.1f) {
+            // Стол с винтовкой (если не в прицеле)
+            if (!isSniping) {
+                float rdx = 0.0f - px, rdz = 0.0f - pz;
+                float rrx = rdx * cosf(-angle) - rdz * sinf(-angle); 
+                float rrz = rdx * sinf(-angle) + rdz * cosf(-angle);
+                if (rrz > 0.1f && rrz < 3.0f) {
                     int rx = cx + (rrx / rrz) * fov;
-                    int ry = cy - (10.0f / rrz);
-                    int rsize = (int)(30.0f / rrz);
-                    if (rsize < 5) rsize = 5;
-                    
-                    // Винтовка на сошках (просто прямоугольники)
-                    drawRect(rx - rsize, ry, rsize*2, 4, 0xFF222222); // Ствол
-                    drawRect(rx + rsize/2, ry - 4, rsize/2, 8, 0xFF332211); // Приклад
-                    drawRect(rx - rsize/2, ry - 6, rsize/4, 6, 0xFF444444); // Оптика
-                    // Сошки
-                    drawRect(rx - rsize, ry + 4, 2, 10, 0xFF888888);
-                    drawRect(rx + rsize, ry + 4, 2, 10, 0xFF888888);
+                    int ry = cy + (fov / rrz) - 20; // На уровне пола
+                    int rsize = (int)(40.0f / rrz);
+                    drawRect(rx - rsize, ry - 10, rsize*2, 10, 0xFF332211); // Ящик
+                    drawRect(rx - rsize, ry - 15, rsize*2, 5, 0xFF221100); // Стол
+                    // Винтовка на сошках
+                    drawRect(rx - rsize/2, ry - 20, rsize, 4, 0xFF222222); 
+                    drawText(rx - 20, ry - 30, "PRESS SQUARE", 0xFFFFFF00);
+
+                    if (pad.Buttons & PSP_CTRL_SQUARE) {
+                        isSniping = true;
+                        px = 0; pz = 0; // Прилипаем к винтовке
+                    }
                 }
-            } else {
-                // Винтовка в руках (крупная)
-                drawRect(SCREEN_WIDTH - 80, SCREEN_HEIGHT - 120, 30, 100, 0xFF332211); // Приклад
-                drawRect(SCREEN_WIDTH - 180, SCREEN_HEIGHT - 80, 120, 12, 0xFF222222); // Ствол
-                drawRect(SCREEN_WIDTH - 130, SCREEN_HEIGHT - 68, 20, 30, 0xFF111111); // Магазин
-                drawRect(SCREEN_WIDTH - 150, SCREEN_HEIGHT - 100, 60, 8, 0xFF444444); // Оптика
-                drawRect(SCREEN_WIDTH - 155, SCREEN_HEIGHT - 102, 6, 12, 0xFF0000FF); // Линза
             }
 
-            // Прицел (только если взяли винтовку)
-            if (hasRifle) {
-                drawRect(SCREEN_WIDTH/2 - 2, SCREEN_HEIGHT/2 - 20, 4, 40, 0xFF00FF00);
-                drawRect(SCREEN_WIDTH/2 - 20, SCREEN_HEIGHT/2 - 2, 40, 4, 0xFF00FF00);
+            // --- РЕЖИМ ПРИЦЕЛА ---
+            if (isSniping) {
+                // Картинка винтовки (вид от первого лица)
+                drawRect(SCREEN_WIDTH/2 - 150, SCREEN_HEIGHT - 60, 300, 60, 0xFF111111); // Корпус
+                drawRect(SCREEN_WIDTH/2 - 100, SCREEN_HEIGHT - 40, 200, 40, 0xFF222222); // Ствол
+                drawRect(SCREEN_WIDTH/2 + 50, SCREEN_HEIGHT - 100, 80, 40, 0xFF111111); // Приклад
+                drawRect(SCREEN_WIDTH/2 - 80, SCREEN_HEIGHT - 120, 160, 20, 0xFF333333); // Оптика
+
+                // Прицельная сетка (двигается)
+                int ax = SCREEN_WIDTH/2 + (int)aimX;
+                int ay = SCREEN_HEIGHT/2 + (int)aimY;
+                
+                // Виньетка (затемнение по краям)
+                drawRect(0, 0, SCREEN_WIDTH, 20, 0xFF000000);
+                drawRect(0, SCREEN_HEIGHT - 20, SCREEN_WIDTH, 20, 0xFF000000);
+                drawRect(0, 0, 20, SCREEN_HEIGHT, 0xFF000000);
+                drawRect(SCREEN_WIDTH - 20, 0, 20, SCREEN_HEIGHT, 0xFF000000);
+
+                // Линии прицела
+                drawRect(ax - 20, ay, 40, 2, 0xFF00FF00); // Горизонталь
+                drawRect(ax, ay - 20, 2, 40, 0xFF00FF00); // Вертикаль
+                drawRect(ax - 2, ay - 2, 4, 4, 0xFFFF0000); // Центр
+
+                // Стрельба на R
+                if ((pad.Buttons & PSP_CTRL_RTRIGGER) && ammo > 0 && shootFlash == 0) {
+                    ammo--;
+                    shootFlash = 10; // Длительность вспышки
+                    
+                    // Проверка попадания (проверяем, где находится прицел на экране)
+                    for (int i = 0; i < 3; i++) {
+                        if (targetHit[i]) continue;
+                        float tdx = targetX[i] - px;
+                        float tdz = targetZ[i] - pz;
+                        float trx = tdx * cosf(-angle) - tdz * sinf(-angle); 
+                        float trz = tdx * sinf(-angle) + tdz * cosf(-angle);
+                        
+                        if (trz > 0.1f) {
+                            int tsx = cx + (trx / trz) * fov;
+                            int tsy = cy - (10.0f / trz);
+                            int tsize = (int)(20.0f / trz); 
+                            
+                            // Если крестовина попала в мишень
+                            if (ax > tsx - tsize && ax < tsx + tsize && ay > tsy - tsize && ay < tsy + tsize) {
+                                targetHit[i] = true;
+                                score++;
+                            }
+                        }
+                    }
+                }
+                
+                if (pad.Buttons & PSP_CTRL_CIRCLE) {
+                    isSniping = false; // Выход из прицела
+                }
             }
 
-            // Стрельба на R
-            if (hasRifle && (pad.Buttons & PSP_CTRL_RTRIGGER) && ammo > 0) {
-                ammo--;
-                // Вспышка
-                drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0xAAFFFFFF);
-                sceKernelDelayThread(200000);
+            // Вспышка выстрела
+            if (shootFlash > 0) {
+                drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0x88FFFFFF);
             }
 
             // HUD
