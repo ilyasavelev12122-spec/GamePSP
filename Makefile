@@ -6,7 +6,6 @@ CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti -std=c++11
 ASFLAGS = $(CFLAGS)
 
 LIBDIR =
-# Оставляем только дисплей и контроллер
 LIBS = -lpspgu -lpspgum -lpspctrl -lpspdisplay -lpspsdk -lc -lpspuser -lpspkernel
 LDFLAGS =
 
