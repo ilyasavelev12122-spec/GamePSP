@@ -5,9 +5,9 @@ CFLAGS = -O2 -G0 -Wall
 CXXFLAGS = $(CFLAGS) -fno-exceptions -fno-rtti -std=c++11
 ASFLAGS = $(CFLAGS)
 
-# Подключаем только необходимые библиотеки (pspgu, pspgum для графики)
 LIBDIR =
-LIBS = -lpspgu -lpspgum -lpspdisplay -lpspctrl -lpspsdk -lc -lpspuser -lpspkernel
+# Оставляем только дисплей и контроллер
+LIBS = -lpspdisplay -lpspctrl -lpspsdk -lc -lpspuser -lpspkernel
 LDFLAGS =
 
 EXTRA_TARGETS = EBOOT.PBP
