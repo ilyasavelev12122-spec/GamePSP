@@ -13,13 +13,13 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 #define SCREEN_HEIGHT 272
 #define BUF_WIDTH 512
 
-// Выделяем память под списки и буферы
 static unsigned int __attribute__((aligned(16))) list[262144];
 static unsigned int __attribute__((aligned(16))) framebuffer[BUF_WIDTH * SCREEN_HEIGHT];
 static unsigned int __attribute__((aligned(16))) zbuffer[BUF_WIDTH * SCREEN_HEIGHT];
 
 #define TEX_SIZE 64
-static unsigned int texture[TEX_SIZE * TEX_SIZE] __attribute__((aligned(16)));
+static unsigned int texFloor[TEX_SIZE * TEX_SIZE] __attribute__((aligned(16)));
+static unsigned int texWall[TEX_SIZE * TEX_SIZE] __attribute__((aligned(16)));
 
 struct Vertex {
     float u, v;
@@ -27,39 +27,77 @@ struct Vertex {
     float x, y, z;
 };
 
-void createTexture() {
+// Генерация текстуры пола (бетон)
+void createFloorTexture() {
     for (int y = 0; y < TEX_SIZE; y++) {
         for (int x = 0; x < TEX_SIZE; x++) {
-            unsigned int color = 0xFF666666;
-            if ((x / 8) % 2 == 0 && (y / 8) % 2 == 0) color = 0xFF888888;
-            if ((x / 8) % 2 == 1 && (y / 8) % 2 == 1) color = 0xFF444444;
-            texture[y * TEX_SIZE + x] = color;
+            unsigned int color = 0xFF444444;
+            if ((x / 8) % 2 == 0 && (y / 8) % 2 == 0) color = 0xFF555555;
+            if ((x / 8) % 2 == 1 && (y / 8) % 2 == 1) color = 0xFF333333;
+            texFloor[y * TEX_SIZE + x] = color;
         }
     }
 }
 
-// Рисуем квад с текстурой
-void drawTexturedRect3D(float x, float y, float z, float w, float h, unsigned int color) {
-    Vertex *v = (Vertex*)sceGuGetMemory(6 * sizeof(Vertex));
-    float u1 = 0.0f, v1 = 0.0f;
-    float u2 = (float)w / TEX_SIZE, v2 = (float)h / TEX_SIZE;
+// Генерация текстуры стен (кирпич)
+void createWallTexture() {
+    for (int y = 0; y < TEX_SIZE; y++) {
+        for (int x = 0; x < TEX_SIZE; x++) {
+            unsigned int color = 0xFF662222; 
+            if (y % 16 < 2) color = 0xFF222222; 
+            if ((x / 16) % 2 == 0 && y % 32 < 16) color = 0xFF773333;
+            texWall[y * TEX_SIZE + x] = color;
+        }
+    }
+}
 
-    v[0] = (Vertex){u1, v1, color, x, y, z};
-    v[1] = (Vertex){u2, v1, color, x+w, y, z};
-    v[2] = (Vertex){u1, v2, color, x, y+h, z};
-    v[3] = (Vertex){u2, v1, color, x+w, y, z};
-    v[4] = (Vertex){u2, v2, color, x+w, y+h, z};
-    v[5] = (Vertex){u1, v2, color, x, y+h, z};
+// Универсальная функция рисования квада
+void drawQuad(float w, float h, unsigned int color) {
+    Vertex *v = (Vertex*)sceGuGetMemory(6 * sizeof(Vertex));
+    float u2 = w / 2.0f; // Тайлинг текстуры
+    float v2 = h / 2.0f;
+
+    v[0] = (Vertex){0.0f, 0.0f, color, 0, 0, 0};
+    v[1] = (Vertex){u2, 0.0f, color, w, 0, 0};
+    v[2] = (Vertex){0.0f, v2, color, 0, h, 0};
+    v[3] = (Vertex){u2, 0.0f, color, w, 0, 0};
+    v[4] = (Vertex){u2, v2, color, w, h, 0};
+    v[5] = (Vertex){0.0f, v2, color, 0, h, 0};
 
     sceGuDrawArray(GU_TRIANGLES, GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 6, 0, v);
 }
 
+// Рисование 2D-прицела
+void drawCrosshair() {
+    Vertex *v = (Vertex*)sceGuGetMemory(12 * sizeof(Vertex));
+    float cx = SCREEN_WIDTH / 2.0f;
+    float cy = SCREEN_HEIGHT / 2.0f;
+    unsigned int c = 0xFFFFFFFF; // Белый
+
+    // Горизонтальная линия
+    v[0] = (Vertex){0, 0, c, cx - 10, cy - 1, 0};
+    v[1] = (Vertex){0, 0, c, cx + 10, cy - 1, 0};
+    v[2] = (Vertex){0, 0, c, cx - 10, cy + 1, 0};
+    v[3] = (Vertex){0, 0, c, cx + 10, cy - 1, 0};
+    v[4] = (Vertex){0, 0, c, cx + 10, cy + 1, 0};
+    v[5] = (Vertex){0, 0, c, cx - 10, cy + 1, 0};
+
+    // Вертикальная линия
+    v[6] = (Vertex){0, 0, c, cx - 1, cy - 10, 0};
+    v[7] = (Vertex){0, 0, c, cx + 1, cy - 10, 0};
+    v[8] = (Vertex){0, 0, c, cx - 1, cy + 10, 0};
+    v[9] = (Vertex){0, 0, c, cx + 1, cy - 10, 0};
+    v[10] = (Vertex){0, 0, c, cx + 1, cy + 10, 0};
+    v[11] = (Vertex){0, 0, c, cx - 1, cy + 10, 0};
+
+    sceGuDrawArray(GU_TRIANGLES, GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_3D, 12, 0, v);
+}
+
 int main() {
-    // Инициализация GU
+    // 1. Инициализация GU
     sceGuInit();
     sceGuStart(GU_DIRECT, list);
     
-    // Указываем реальные буферы, а не NULL
     sceGuDrawBuffer(GU_PSM_8888, framebuffer, BUF_WIDTH);
     sceGuDispBuffer(SCREEN_WIDTH, SCREEN_HEIGHT, framebuffer, BUF_WIDTH);
     sceGuDepthBuffer(zbuffer, BUF_WIDTH);
@@ -80,60 +118,77 @@ int main() {
     sceDisplayWaitVblankStart();
     sceGuDisplay(GU_TRUE);
 
-    createTexture();
-    
-    // Загружаем текстуру один раз
-    sceGuStart(GU_DIRECT, list);
-    sceGuTexMode(GU_PSM_8888, 0, 0, 0);
-    sceGuTexImage(0, TEX_SIZE, TEX_SIZE, TEX_SIZE, texture);
-    sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA); // Используем MODULATE, чтобы цвет вершины работал
-    sceGuTexFilter(GU_NEAREST, GU_NEAREST);
-    sceGuFinish();
-    sceGuSync(0, 0);
+    // 2. Генерация текстур
+    createFloorTexture();
+    createWallTexture();
 
-    // Инициализация контроллера
+    // 3. Настройка контроллера
     sceCtrlSetSamplingCycle(0);
     sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
     SceCtrlData pad;
 
+    // Переменные состояния
     float px = 0.0f, pz = -5.0f; 
     float angle = 0.0f;         
     int zoomPhase = 0; 
     float zoomProgress = 0.0f;
+    int targetHit = 0; // Флаг попадания
 
+    // 4. Главный цикл
     while (1) {
         sceCtrlPeekBufferPositive(&pad, 1);
 
+        // Логика движения
         if (zoomPhase == 0) {
             if (pad.Ly < 100) { px += sinf(angle) * 0.05f; pz += cosf(angle) * 0.05f; }
             if (pad.Ly > 150) { px -= sinf(angle) * 0.05f; pz -= cosf(angle) * 0.05f; }
             if (pad.Buttons & PSP_CTRL_LEFT) angle -= 0.03f; 
             if (pad.Buttons & PSP_CTRL_RIGHT) angle += 0.03f; 
 
-            if (px < -3) { px = -3; }
-            if (px > 3) { px = 3; }
-            if (pz < -5) { pz = -5; }
-            if (pz > 2) { pz = 2; }
+            if (px < -2.5f) px = -2.5f;
+            if (px > 2.5f) px = 2.5f;
+            if (pz < -8.0f) pz = -8.0f;
+            if (pz > 6.0f) pz = 6.0f;
 
-            float dist = sqrtf(px*px + pz*pz);
-            if (dist < 1.5f && (pad.Buttons & PSP_CTRL_SQUARE)) {
+            if (pad.Buttons & PSP_CTRL_SQUARE) {
                 zoomPhase = 1; zoomProgress = 0.0f;
-                px = 0; pz = 0;
             }
         } else if (zoomPhase == 1) {
             zoomProgress += 0.02f;
             if (zoomProgress >= 1.0f) { zoomPhase = 2; }
         } else if (zoomPhase == 2) {
+            // В режиме прицеливания
             if (pad.Lx < 100) angle -= 0.01f;
             if (pad.Lx > 150) angle += 0.01f;
-            if (pad.Buttons & PSP_CTRL_CIRCLE) { zoomPhase = 0; px = 0; pz = -5; angle = 0; }
+            
+            // Стрельба
+            if ((pad.Buttons & PSP_CTRL_CROSS) && !targetHit) {
+                // Проверяем, смотрим ли мы на мишень (грубая проверка)
+                // Мишень на (0, 1.5, 8). Камера смотрит по sin/cos
+                float dx = 0 - px;
+                float dz = 8 - pz;
+                float targetAngle = atan2f(dx, dz);
+                float angleDiff = fabsf(angle - targetAngle);
+                
+                // Если угол близок к цели (в пределах 0.2 радиан)
+                if (angleDiff < 0.2f) {
+                    targetHit = 1;
+                }
+            }
+
+            if (pad.Buttons & PSP_CTRL_CIRCLE) { 
+                zoomPhase = 0; zoomProgress = 0.0f; 
+                targetHit = 0; // Сброс мишени
+            }
         }
 
+        // --- Рендер ---
         sceGuStart(GU_DIRECT, list);
-        sceGuClearColor(0xFF222222); 
+        sceGuClearColor(0xFF1A1A2E); 
         sceGuClearDepth(0);
         sceGuClear(GU_COLOR_BUFFER_BIT | GU_DEPTH_BUFFER_BIT);
 
+        // 3D Проекция
         sceGumMatrixMode(GU_PROJECTION);
         sceGumLoadIdentity();
         sceGumPerspective(75.0f, 16.0f/9.0f, 0.5f, 100.0f);
@@ -148,29 +203,52 @@ int main() {
 
         sceGumMatrixMode(GU_MODEL);
 
-        // Пол
-        ScePspFVector3 posFloor = {-10, 0, 0};
+        // 1. ПОЛ
+        sceGuTexImage(0, TEX_SIZE, TEX_SIZE, TEX_SIZE, texFloor);
+        sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+        sceGuTexFilter(GU_NEAREST, GU_NEAREST);
         sceGumLoadIdentity();
+        ScePspFVector3 posFloor = {0, 0, 0};
         sceGumTranslate(&posFloor);
-        drawTexturedRect3D(0, 0, 0, 20, 20, 0xFFFFFFFF);
+        sceGumRotateX(-90.0f);
+        drawQuad(20, 20, 0xFFFFFFFF);
 
-        // Левая стена
-        ScePspFVector3 posLeftWall = {-3, 0, 0};
+        // 2. ЛЕВАЯ СТЕНА
+        sceGuTexImage(0, TEX_SIZE, TEX_SIZE, TEX_SIZE, texWall);
         sceGumLoadIdentity();
-        sceGumTranslate(&posLeftWall);
-        drawTexturedRect3D(0, 0, 0, 20, 3, 0xFFFFFFFF);
+        ScePspFVector3 posLeft = {-3, 0, 0};
+        sceGumTranslate(&posLeft);
+        sceGumRotateY(90.0f);
+        drawQuad(20, 3, 0xFFAAAAAA);
 
-        // Правая стена
-        ScePspFVector3 posRightWall = {3, 0, 0};
+        // 3. ПРАВАЯ СТЕНА
         sceGumLoadIdentity();
-        sceGumTranslate(&posRightWall);
-        drawTexturedRect3D(0, 0, 0, 20, 3, 0xFFFFFFFF);
+        ScePspFVector3 posRight = {3, 0, 0};
+        sceGumTranslate(&posRight);
+        sceGumRotateY(-90.0f);
+        drawQuad(20, 3, 0xFFAAAAAA);
 
-        // Мишень
-        ScePspFVector3 posTarget = {0, 1.0f, 8.0f};
+        // 4. МИШЕНЬ
         sceGumLoadIdentity();
+        ScePspFVector3 posTarget = {0, 1.5f, 8.0f};
         sceGumTranslate(&posTarget);
-        drawTexturedRect3D(-0.5f, -0.5f, 0, 1.0f, 1.0f, 0xFFFF0000);
+        // Если попали - рисуем синим, иначе красным
+        unsigned int targetColor = targetHit ? 0xFF0000FF : 0xFFFF0000; 
+        drawQuad(1.0f, 1.0f, targetColor);
+
+        // --- 2D HUD (Прицел) ---
+        sceGuDisable(GU_DEPTH_TEST);
+        sceGumMatrixMode(GU_PROJECTION);
+        sceGumLoadIdentity();
+        sceGumOrtho(0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, -1, 1);
+        sceGumMatrixMode(GU_VIEW);
+        sceGumLoadIdentity();
+        sceGumMatrixMode(GU_MODEL);
+        sceGumLoadIdentity();
+        sceGuDisable(GU_TEXTURE_2D); // Отключаем текстуру для прицела
+        drawCrosshair();
+        sceGuEnable(GU_TEXTURE_2D);
+        sceGuEnable(GU_DEPTH_TEST);
 
         sceGuFinish();
         sceGuSync(0, 0);
