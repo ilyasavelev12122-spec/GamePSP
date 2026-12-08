@@ -12,7 +12,7 @@ PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER);
 
 unsigned int framebuffer[BUF_WIDTH * SCREEN_HEIGHT] __attribute__((aligned(16)));
 
-// Простая функция рисования прямоугольников
+// Рисование прямоугольников
 void drawRect(int x, int y, int w, int h, unsigned int color) {
     for (int i = y; i < y + h; i++) {
         for (int j = x; j < x + w; j++) {
@@ -23,59 +23,57 @@ void drawRect(int x, int y, int w, int h, unsigned int color) {
     }
 }
 
-// Пиксельный шрифт 5x5 (только заглавные буквы и цифры)
-const unsigned char font5x5[][5] = {
-    {0x1F, 0x11, 0x11, 0x11, 0x1F}, // A
-    {0x1F, 0x15, 0x15, 0x15, 0x0A}, // B (упрощенно)
-    {0x1F, 0x10, 0x10, 0x10, 0x10}, // C
-    {0x1E, 0x11, 0x11, 0x11, 0x1E}, // D
-    {0x1F, 0x15, 0x15, 0x15, 0x15}, // E
-    {0x1F, 0x14, 0x14, 0x14, 0x14}, // F
-    {0x1F, 0x11, 0x15, 0x15, 0x1F}, // G
-    {0x11, 0x11, 0x1F, 0x11, 0x11}, // H
-    {0x1F, 0x04, 0x04, 0x04, 0x1F}, // I
-    {0x01, 0x01, 0x01, 0x11, 0x1F}, // J
-    {0x11, 0x12, 0x1C, 0x12, 0x11}, // K
-    {0x10, 0x10, 0x10, 0x10, 0x1F}, // L
-    {0x11, 0x1B, 0x15, 0x11, 0x11}, // M
-    {0x11, 0x19, 0x15, 0x13, 0x11}, // N
-    {0x1F, 0x11, 0x11, 0x11, 0x1F}, // O
-    {0x1F, 0x11, 0x1F, 0x10, 0x10}, // P
-    {0x1F, 0x11, 0x15, 0x12, 0x1D}, // Q
-    {0x1F, 0x11, 0x1F, 0x12, 0x11}, // R
-    {0x0F, 0x10, 0x0E, 0x01, 0x1E}, // S
-    {0x1F, 0x04, 0x04, 0x04, 0x04}, // T
-    {0x11, 0x11, 0x11, 0x11, 0x1F}, // U
-    {0x11, 0x11, 0x11, 0x0A, 0x04}, // V
-    {0x11, 0x11, 0x15, 0x1B, 0x11}, // W
-    {0x11, 0x0A, 0x04, 0x0A, 0x11}, // X
-    {0x11, 0x0A, 0x04, 0x04, 0x04}, // Y
-    {0x1F, 0x02, 0x04, 0x08, 0x1F}, // Z
-    {0x00, 0x00, 0x00, 0x00, 0x00}, // Space (пусто)
+// Шрифт 8x8 (все буквы в одном массиве)
+const unsigned char font8x8[26][8] = {
+    {0x00, 0x00, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x00}, // A
+    {0x00, 0x00, 0x7C, 0x66, 0x7C, 0x66, 0x7C, 0x00}, // B
+    {0x00, 0x00, 0x3C, 0x66, 0x60, 0x66, 0x3C, 0x00}, // C
+    {0x00, 0x00, 0x78, 0x6C, 0x66, 0x6C, 0x78, 0x00}, // D
+    {0x00, 0x00, 0x7E, 0x60, 0x7C, 0x60, 0x7E, 0x00}, // E
+    {0x00, 0x00, 0x7E, 0x60, 0x7C, 0x60, 0x60, 0x00}, // F
+    {0x00, 0x00, 0x3C, 0x66, 0x60, 0x6E, 0x3C, 0x00}, // G
+    {0x00, 0x00, 0x66, 0x66, 0x7E, 0x66, 0x66, 0x00}, // H
+    {0x00, 0x00, 0x3C, 0x18, 0x18, 0x18, 0x3C, 0x00}, // I
+    {0x00, 0x00, 0x1E, 0x0C, 0x0C, 0x6C, 0x38, 0x00}, // J
+    {0x00, 0x00, 0x66, 0x6C, 0x78, 0x6C, 0x66, 0x00}, // K
+    {0x00, 0x00, 0x60, 0x60, 0x60, 0x60, 0x7E, 0x00}, // L
+    {0x00, 0x00, 0x63, 0x77, 0x7F, 0x6B, 0x63, 0x00}, // M
+    {0x00, 0x00, 0x66, 0x76, 0x7E, 0x6E, 0x66, 0x00}, // N
+    {0x00, 0x00, 0x3C, 0x66, 0x66, 0x66, 0x3C, 0x00}, // O
+    {0x00, 0x00, 0x7C, 0x66, 0x7C, 0x60, 0x60, 0x00}, // P
+    {0x00, 0x00, 0x3C, 0x66, 0x66, 0x6C, 0x36, 0x00}, // Q
+    {0x00, 0x00, 0x7C, 0x66, 0x7C, 0x6C, 0x66, 0x00}, // R
+    {0x00, 0x00, 0x3C, 0x60, 0x3C, 0x06, 0x3C, 0x00}, // S
+    {0x00, 0x00, 0x7E, 0x18, 0x18, 0x18, 0x18, 0x00}, // T
+    {0x00, 0x00, 0x66, 0x66, 0x66, 0x66, 0x3C, 0x00}, // U
+    {0x00, 0x00, 0x66, 0x66, 0x66, 0x3C, 0x18, 0x00}, // V
+    {0x00, 0x00, 0x63, 0x6B, 0x7F, 0x77, 0x63, 0x00}, // W
+    {0x00, 0x00, 0x66, 0x3C, 0x18, 0x3C, 0x66, 0x00}, // X
+    {0x00, 0x00, 0x66, 0x66, 0x3C, 0x18, 0x18, 0x00}, // Y
+    {0x00, 0x00, 0x7E, 0x0C, 0x18, 0x30, 0x7E, 0x00}, // Z
 };
 
-// Функция отрисовки символа (масштаб 2)
+// Отрисовка символа 8x8
 void drawChar(int x, int y, char c, unsigned int color) {
     if (c < 'A' || c > 'Z') return;
     int index = c - 'A';
-    for (int row = 0; row < 5; row++) {
-        for (int col = 0; col < 5; col++) {
-            if (font5x5[index][row] & (1 << (4 - col))) {
-                drawRect(x + col * 2, y + row * 2, 2, 2, color);
+    for (int row = 0; row < 8; row++) {
+        for (int col = 0; col < 8; col++) {
+            if (font8x8[index][row] & (1 << (7 - col))) {
+                drawRect(x + col, y + row, 1, 1, color);
             }
         }
     }
 }
 
-// Функция отрисовки строки текста
+// Отрисовка текста
 void drawText(int x, int y, const char* text, unsigned int color) {
-    int startX = x;
     while (*text) {
         if (*text == ' ') {
-            x += 8;
+            x += 6;
         } else {
             drawChar(x, y, *text, color);
-            x += 12;
+            x += 8;
         }
         text++;
     }
@@ -91,8 +89,7 @@ int main() {
 
     while (1) {
         sceCtrlPeekBufferPositive(&pad, 1);
-        // Выход по SELECT
-        if (pad.Buttons & PSP_CTRL_SELECT) break;
+        if (pad.Buttons & PSP_CTRL_SELECT) break; // Выход на SELECT
 
         // Очистка экрана
         for (int i = 0; i < BUF_WIDTH * SCREEN_HEIGHT; i++) {
@@ -100,43 +97,41 @@ int main() {
         }
 
         // Фон ангара
-        drawRect(0, 0, SCREEN_WIDTH, 100, 0xFF111111); // Потолок
-        drawRect(0, 200, SCREEN_WIDTH, 72, 0xFF222222); // Пол
-        drawRect(40, 0, 60, SCREEN_HEIGHT, 0xFF333333); // Колонна
-        drawRect(380, 0, 60, SCREEN_HEIGHT, 0xFF333333); // Колонна
+        drawRect(0, 0, SCREEN_WIDTH, 100, 0xFF111111); 
+        drawRect(0, 200, SCREEN_WIDTH, 72, 0xFF222222); 
+        drawRect(40, 0, 60, SCREEN_HEIGHT, 0xFF333333); 
+        drawRect(380, 0, 60, SCREEN_HEIGHT, 0xFF333333); 
 
         if (!inPolygon) {
             // Панель диалога
             drawRect(20, 180, 440, 80, 0xCC000000);
             
-            // Отрисовка текста
+            // Плашка с именем (как в Ace Attorney)
+            drawRect(30, 175, 150, 18, 0xFF0000AA); // Синяя плашка
+            
             if (dialogLine == 0) {
-                drawText(35, 190, "CAPTAIN COER:", 0xFF00FF00);
-                drawText(35, 210, "WELCOME TO TOKYO-2.", 0xFFFFFFFF);
+                drawText(35, 178, "CAPTAIN COER", 0xFFFFFFFF); // Белый текст на плашке
+                drawText(30, 200, "WELCOME TO TOKYO-2.", 0xFFFFFFFF);
             } else if (dialogLine == 1) {
-                drawText(35, 190, "CAPTAIN COER:", 0xFF00FF00);
-                drawText(35, 210, "THIS IS YOUR TRAINING.", 0xFFFFFFFF);
+                drawText(35, 178, "CAPTAIN COER", 0xFFFFFFFF);
+                drawText(30, 200, "THIS IS YOUR TRAINING.", 0xFFFFFFFF);
             } else {
-                drawText(35, 190, "PRIVATE CHASE:", 0xFF00FF00);
-                drawText(35, 210, "READY TO PROCEED!", 0xFFFFFFFF);
+                drawText(35, 178, "PRIVATE CHASE", 0xFFFFFFFF);
+                drawText(30, 200, "READY TO PROCEED!", 0xFFFFFFFF);
             }
 
-            // Кнопка X (Далее)
+            // Кнопка Далее (X)
             drawRect(420, 220, 30, 30, 0xFF00FF00);
             
-            // Переход по нажатию на X
             if (pad.Buttons & PSP_CTRL_CROSS) {
                 dialogLine++;
-                sceKernelDelayThread(200000); // Антизалипание
-                if (dialogLine > 2) {
-                    inPolygon = true;
-                }
+                sceKernelDelayThread(200000); 
+                if (dialogLine > 2) inPolygon = true;
             }
         } else {
-            // 3D Прицел
+            // Режим стрельбы
             drawRect(SCREEN_WIDTH/2 - 2, SCREEN_HEIGHT/2 - 20, 4, 40, 0xFF00FF00);
             drawRect(SCREEN_WIDTH/2 - 20, SCREEN_HEIGHT/2 - 2, 40, 4, 0xFF00FF00);
-            
             drawText(10, 10, "TRAINING GROUND", 0xFFFFFFFF);
         }
 
