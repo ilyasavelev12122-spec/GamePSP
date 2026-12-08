@@ -23,7 +23,7 @@ void drawRect(int x, int y, int w, int h, unsigned int color) {
     }
 }
 
-// Шрифт 8x8 (все буквы в одном массиве)
+// Шрифт 8x8
 const unsigned char font8x8[26][8] = {
     {0x00, 0x00, 0x3C, 0x66, 0x66, 0x7E, 0x66, 0x00}, // A
     {0x00, 0x00, 0x7C, 0x66, 0x7C, 0x66, 0x7C, 0x00}, // B
@@ -53,7 +53,6 @@ const unsigned char font8x8[26][8] = {
     {0x00, 0x00, 0x7E, 0x0C, 0x18, 0x30, 0x7E, 0x00}, // Z
 };
 
-// Отрисовка символа 8x8
 void drawChar(int x, int y, char c, unsigned int color) {
     if (c < 'A' || c > 'Z') return;
     int index = c - 'A';
@@ -66,7 +65,6 @@ void drawChar(int x, int y, char c, unsigned int color) {
     }
 }
 
-// Отрисовка текста
 void drawText(int x, int y, const char* text, unsigned int color) {
     while (*text) {
         if (*text == ' ') {
@@ -86,43 +84,66 @@ int main() {
     int dialogLine = 0;
     bool inPolygon = false;
     SceCtrlData pad;
+    int blinkCounter = 0;
 
     while (1) {
         sceCtrlPeekBufferPositive(&pad, 1);
-        if (pad.Buttons & PSP_CTRL_SELECT) break; // Выход на SELECT
+        if (pad.Buttons & PSP_CTRL_SELECT) break;
 
         // Очистка экрана
         for (int i = 0; i < BUF_WIDTH * SCREEN_HEIGHT; i++) {
             framebuffer[i] = 0xFF000000; 
         }
 
-        // Фон ангара
+        // Фон ангара (затемненный)
         drawRect(0, 0, SCREEN_WIDTH, 100, 0xFF111111); 
         drawRect(0, 200, SCREEN_WIDTH, 72, 0xFF222222); 
         drawRect(40, 0, 60, SCREEN_HEIGHT, 0xFF333333); 
         drawRect(380, 0, 60, SCREEN_HEIGHT, 0xFF333333); 
 
         if (!inPolygon) {
-            // Панель диалога
-            drawRect(20, 180, 440, 80, 0xCC000000);
+            // --- СТИЛИЗАЦИЯ ПОД ПЕЙДЖЕР / РАЦИЮ ---
             
-            // Плашка с именем (как в Ace Attorney)
-            drawRect(30, 175, 150, 18, 0xFF0000AA); // Синяя плашка
+            // Корпус устройства (темно-серый, с отступами)
+            drawRect(40, 160, 400, 100, 0xFF333333); 
+            // Внутренняя рамка (для объема)
+            drawRect(45, 165, 390, 90, 0xFF222222);
             
-            if (dialogLine == 0) {
-                drawText(35, 178, "CAPTAIN COER", 0xFFFFFFFF); // Белый текст на плашке
-                drawText(30, 200, "WELCOME TO TOKYO-2.", 0xFFFFFFFF);
-            } else if (dialogLine == 1) {
-                drawText(35, 178, "CAPTAIN COER", 0xFFFFFFFF);
-                drawText(30, 200, "THIS IS YOUR TRAINING.", 0xFFFFFFFF);
-            } else {
-                drawText(35, 178, "PRIVATE CHASE", 0xFFFFFFFF);
-                drawText(30, 200, "READY TO PROCEED!", 0xFFFFFFFF);
+            // Экран пейджера (зеленоватый/янтарный фон)
+            drawRect(55, 175, 370, 70, 0xFF0F1A0F); 
+
+            // Имитация сетки на экране (как на старых ЖК-дисплеях)
+            for (int i = 55; i < 425; i += 10) {
+                drawRect(i, 175, 1, 70, 0xFF152515); // Вертикальные линии
+            }
+            for (int i = 175; i < 245; i += 10) {
+                drawRect(55, i, 370, 1, 0xFF152515); // Горизонтальные линии
             }
 
-            // Кнопка Далее (X)
-            drawRect(420, 220, 30, 30, 0xFF00FF00);
+            // Текст диалога (Зеленоватый, как на монохромном экране)
+            unsigned int textColor = 0xFF00FF00; // Ярко-зеленый
             
+            if (dialogLine == 0) {
+                drawText(65, 185, "CAPTAIN COER", 0xFF00FF00);
+                drawText(65, 200, "WELCOME TO TOKYO-2.", 0xFF33FF33);
+            } else if (dialogLine == 1) {
+                drawText(65, 185, "CAPTAIN COER", 0xFF00FF00);
+                drawText(65, 200, "THIS IS YOUR TRAINING.", 0xFF33FF33);
+            } else {
+                drawText(65, 185, "PRIVATE CHASE", 0xFF00FF00);
+                drawText(65, 200, "READY TO PROCEED!", 0xFF33FF33);
+            }
+
+            // Мигающий курсор (как на пейджере)
+            blinkCounter++;
+            if ((blinkCounter / 30) % 2 == 0) { // Мигает примерно раз в полсекунды
+                drawRect(380, 230, 6, 6, 0xFF00FF00); 
+            }
+
+            // Подсказка внизу корпуса
+            drawText(60, 250, "PRESS X TO CONTINUE", 0xFF888888);
+
+            // Переход по нажатию на X
             if (pad.Buttons & PSP_CTRL_CROSS) {
                 dialogLine++;
                 sceKernelDelayThread(200000); 
